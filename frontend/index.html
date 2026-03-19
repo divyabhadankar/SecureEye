@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SecureEye — Security Audit Platform</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+:root {
+  --bg:      #0d1117; --bg2: #161b22; --bg3: #21262d; --surface: #30363d;
+  --green:   #3fb950; --red: #f85149; --amber: #d29922; --blue: #58a6ff;
+  --purple:  #bc8cff; --text: #e6edf3; --text2: #8b949e; --text3: #484f58;
+  --border:  #30363d; --border2: #3d444d;
+  --shadow:  0 4px 24px rgba(0,0,0,0.4);
+  --radius:  12px; --radius-sm: 8px;
+  --sans: 'DM Sans', sans-serif; --mono: 'JetBrains Mono', monospace;
+}
+[data-theme="light"] {
+  --bg:#f6f8fa; --bg2:#ffffff; --bg3:#f0f2f5; --surface:#e8eaed;
+  --text:#24292f; --text2:#57606a; --text3:#8c959f;
+  --border:#d0d7de; --border2:#c6cdd5; --shadow:0 4px 24px rgba(0,0,0,0.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh;transition:background .3s,color .3s}
+a{color:var(--blue);text-decoration:none}
+button{cursor:pointer;font-family:var(--sans)}
+input,select,textarea{font-family:var(--sans)}
+
+/* ── PAGE SYSTEM ─────────────────────────────────────── */
+.page{display:none;min-height:100vh}
+.page.active{display:flex;flex-direction:column}
+
+/* ── AUTH PAGES ──────────────────────────────────────── */
+.auth-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
+.auth-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:40px;width:100%;max-width:440px}
+.auth-logo{display:flex;align-items:center;gap:10px;margin-bottom:32px}
+.auth-logo .dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.auth-logo span{font-family:var(--mono);font-size:18px;font-weight:700;color:var(--text)}
+.auth-title{font-size:22px;font-weight:600;margin-bottom:6px}
+.auth-sub{font-size:13px;color:var(--text2);margin-bottom:28px}
+.form-group{margin-bottom:18px}
+.form-label{display:block;font-size:12px;font-weight:500;color:var(--text2);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}
+.form-input{width:100%;padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:14px;outline:none;transition:border .2s}
+.form-input:focus{border-color:var(--green)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 20px;border-radius:var(--radius-sm);font-size:14px;font-weight:500;border:none;transition:all .2s}
+.btn-primary{background:var(--green);color:#0d1117;width:100%;padding:12px}
+.btn-primary:hover{opacity:.9;transform:translateY(-1px)}
+.btn-secondary{background:var(--bg3);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{border-color:var(--border2)}
+.btn-danger{background:var(--red);color:#fff}
+.btn-outline{background:transparent;color:var(--text);border:1px solid var(--border)}
+.btn-outline:hover{border-color:var(--green);color:var(--green)}
+.auth-switch{text-align:center;margin-top:20px;font-size:13px;color:var(--text2)}
+.auth-switch a{color:var(--green);font-weight:500}
+.error-msg{background:rgba(248,81,73,.1);border:1px solid rgba(248,81,73,.3);color:var(--red);padding:10px 14px;border-radius:var(--radius-sm);font-size:13px;margin-bottom:16px;display:none}
+.success-msg{background:rgba(63,185,80,.1);border:1px solid rgba(63,185,80,.3);color:var(--green);padding:10px 14px;border-radius:var(--radius-sm);font-size:13px;margin-bottom:16px;display:none}
+
+/* ── FACE ID ─────────────────────────────────────────── */
+.faceid-wrap{text-align:center;padding:24px 0}
+.cam-container{position:relative;width:280px;height:210px;margin:0 auto 20px;border-radius:var(--radius);overflow:hidden;border:2px solid var(--border);background:#000}
+#webcam{width:100%;height:100%;object-fit:cover}
+.cam-overlay{position:absolute;inset:0;border-radius:var(--radius);pointer-events:none}
+.scan-line{position:absolute;width:100%;height:2px;background:var(--green);opacity:.8;animation:scanLine 2s linear infinite}
+@keyframes scanLine{0%{top:0}100%{top:100%}}
+.face-ring{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:120px;height:120px;border-radius:50%;border:2px solid var(--green);opacity:.6;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.6}50%{transform:translate(-50%,-50%) scale(1.05);opacity:1}}
+.faceid-status{font-family:var(--mono);font-size:12px;color:var(--text2);margin-bottom:16px}
+.confidence-bar{height:6px;background:var(--bg3);border-radius:3px;margin:8px 0;overflow:hidden}
+.confidence-fill{height:100%;border-radius:3px;background:var(--green);transition:width .3s}
+
+/* ── TOP NAV ─────────────────────────────────────────── */
+.topnav{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 24px;display:flex;align-items:center;height:56px;gap:16px;position:sticky;top:0;z-index:100}
+.nav-logo{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px}
+.nav-logo .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.nav-tabs{display:flex;gap:4px;margin-left:24px;flex:1}
+.nav-tab{padding:6px 14px;border-radius:var(--radius-sm);font-size:13px;color:var(--text2);background:none;border:none;cursor:pointer;transition:all .2s}
+.nav-tab:hover{color:var(--text);background:var(--bg3)}
+.nav-tab.active{color:var(--green);background:rgba(63,185,80,.1)}
+.nav-right{display:flex;align-items:center;gap:12px}
+.theme-btn{width:34px;height:34px;border-radius:var(--radius-sm);background:var(--bg3);border:1px solid var(--border);color:var(--text2);display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer}
+.user-badge{display:flex;align-items:center;gap:8px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 12px;font-size:13px}
+.user-dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+
+/* ── DASHBOARD BODY ──────────────────────────────────── */
+.dash-body{flex:1;padding:24px;max-width:1300px;margin:0 auto;width:100%}
+
+/* ── STAT CARDS ──────────────────────────────────────── */
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.stat-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:20px;position:relative;overflow:hidden}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.stat-card.green::before{background:var(--green)}
+.stat-card.red::before{background:var(--red)}
+.stat-card.amber::before{background:var(--amber)}
+.stat-card.blue::before{background:var(--blue)}
+.stat-label{font-size:11px;font-weight:500;color:var(--text2);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.stat-value{font-size:32px;font-weight:600;font-family:var(--mono);color:var(--text);line-height:1}
+.stat-sub{font-size:12px;color:var(--text3);margin-top:6px}
+
+/* ── CHARTS ROW ──────────────────────────────────────── */
+.charts-row{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:24px}
+.chart-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.chart-title{font-size:13px;font-weight:500;color:var(--text2);margin-bottom:16px;text-transform:uppercase;letter-spacing:.06em}
+.chart-wrap{position:relative;height:200px}
+
+/* ── SCAN PANEL ──────────────────────────────────────── */
+.scan-panel{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px}
+.panel-title{font-size:15px;font-weight:600;margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.panel-title .icon{width:28px;height:28px;border-radius:var(--radius-sm);background:rgba(63,185,80,.1);display:flex;align-items:center;justify-content:center;font-size:14px}
+.scan-form{display:grid;grid-template-columns:1fr auto auto auto auto;gap:12px;align-items:end}
+.scan-input-wrap{display:flex;flex-direction:column;gap:6px}
+.scan-input{width:100%;padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:var(--mono);font-size:13px;outline:none;transition:border .2s}
+.scan-input:focus{border-color:var(--green)}
+.scan-select{padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:13px;outline:none;min-width:160px}
+.scan-btn{padding:10px 20px;background:var(--green);color:#0d1117;border:none;border-radius:var(--radius-sm);font-weight:600;font-size:14px;white-space:nowrap;transition:all .2s}
+.scan-btn:hover{opacity:.9}
+.scan-btn:disabled{opacity:.5;cursor:not-allowed}
+.progress-wrap{margin-top:16px;display:none}
+.progress-bar{height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;margin-top:6px}
+.progress-fill{height:100%;background:var(--green);border-radius:3px;transition:width .4s;width:0}
+.progress-label{font-size:12px;color:var(--text2);font-family:var(--mono);display:flex;justify-content:space-between}
+
+/* ── RESULTS TABLE ───────────────────────────────────── */
+.results-section{margin-top:20px;display:none}
+.results-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.results-title{font-size:13px;font-weight:500;color:var(--text2);text-transform:uppercase;letter-spacing:.06em}
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;font-family:var(--mono)}
+.badge-critical{background:rgba(248,81,73,.15);color:#f85149}
+.badge-high{background:rgba(255,123,114,.15);color:#ff7b72}
+.badge-medium{background:rgba(210,153,34,.15);color:#d29922}
+.badge-low{background:rgba(88,166,255,.15);color:#58a6ff}
+.badge-info{background:rgba(139,148,158,.15);color:#8b949e}
+.badge-clean{background:rgba(63,185,80,.15);color:#3fb950}
+.table-wrap{overflow-x:auto;border-radius:var(--radius-sm);border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:10px 14px;text-align:left;font-size:11px;font-weight:500;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;background:var(--bg3);border-bottom:1px solid var(--border)}
+td{padding:10px 14px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:12px;color:var(--text2)}
+td:first-child{color:var(--text);font-weight:500}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--bg3)}
+
+/* ── VULN CARDS ──────────────────────────────────────── */
+.vuln-section{margin-top:20px;display:none}
+.vuln-grid{display:flex;flex-direction:column;gap:10px}
+.vuln-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;border-left:3px solid transparent}
+.vuln-card.CRITICAL{border-left-color:#f85149}
+.vuln-card.HIGH{border-left-color:#ff7b72}
+.vuln-card.MEDIUM{border-left-color:#d29922}
+.vuln-card.LOW{border-left-color:#58a6ff}
+.vuln-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.vuln-title{font-size:14px;font-weight:600;color:var(--text)}
+.vuln-desc{font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:8px}
+.vuln-fix{font-size:12px;color:var(--green);background:rgba(63,185,80,.08);padding:8px 12px;border-radius:var(--radius-sm);border-left:2px solid var(--green)}
+
+/* ── RISK METER ──────────────────────────────────────── */
+.risk-banner{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-top:20px;display:none}
+.risk-row{display:flex;align-items:center;gap:24px}
+.risk-score-big{font-size:56px;font-weight:700;font-family:var(--mono);line-height:1}
+.risk-info{flex:1}
+.risk-level-label{font-size:20px;font-weight:600;margin-bottom:4px}
+.risk-bar-track{height:10px;background:var(--bg2);border-radius:5px;overflow:hidden;margin:8px 0}
+.risk-bar-fill{height:100%;border-radius:5px;transition:width .6s}
+.sev-counts{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.sev-count{font-size:12px;font-family:var(--mono)}
+
+/* ── HISTORY ─────────────────────────────────────────── */
+.history-section{margin-bottom:24px}
+.history-empty{text-align:center;padding:40px;color:var(--text3);font-size:14px}
+.report-btn{padding:6px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text2);font-size:12px;cursor:pointer;transition:all .2s}
+.report-btn:hover{border-color:var(--blue);color:var(--blue)}
+
+/* ── TOAST ───────────────────────────────────────────── */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 20px;font-size:13px;box-shadow:var(--shadow);transform:translateY(80px);opacity:0;transition:all .3s;z-index:999;max-width:320px}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-left:3px solid var(--green);color:var(--green)}
+.toast.error{border-left:3px solid var(--red);color:var(--red)}
+
+/* ── RESPONSIVE ──────────────────────────────────────── */
+@media(max-width:900px){
+  .stats-row{grid-template-columns:1fr 1fr}
+  .charts-row{grid-template-columns:1fr}
+  .scan-form{grid-template-columns:1fr;gap:10px}
+}
+@media(max-width:600px){
+  .stats-row{grid-template-columns:1fr}
+  .nav-tabs{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ── LOGIN PAGE ──────────────────────────────────────── -->
+<div id="page-login" class="page active">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="dot"></div>
+        <span>SecureEye</span>
+      </div>
+      <h2 class="auth-title">Welcome back</h2>
+      <p class="auth-sub">Sign in to your security audit account</p>
+      <div class="error-msg" id="login-error"></div>
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input class="form-input" id="login-user" type="text" placeholder="your username" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="login-pass" type="password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" onclick="doLogin()">Sign In</button>
+      <p class="auth-switch">No account? <a href="#" onclick="showPage('page-register')">Create one free</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- ── REGISTER PAGE ────────────────────────────────────── -->
+<div id="page-register" class="page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo"><div class="dot"></div><span>SecureEye</span></div>
+      <h2 class="auth-title">Create account</h2>
+      <p class="auth-sub">Free forever. No credit card needed.</p>
+      <div class="error-msg" id="reg-error"></div>
+      <div class="success-msg" id="reg-success"></div>
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input class="form-input" id="reg-user" type="text" placeholder="choose a username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="reg-email" type="email" placeholder="you@example.com">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="reg-pass" type="password" placeholder="min 6 characters">
+      </div>
+      <button class="btn btn-primary" onclick="doRegister()">Create Account</button>
+      <p class="auth-switch">Already have an account? <a href="#" onclick="showPage('page-login')">Sign in</a></p>
+    </div>
+  </div>
+</div>
+
+<!-- ── FACE ID PAGE ─────────────────────────────────────── -->
+<div id="page-faceid" class="page">
+  <div class="auth-wrap">
+    <div class="auth-card" style="max-width:500px">
+      <div class="auth-logo"><div class="dot"></div><span>SecureEye</span></div>
+      <h2 class="auth-title" id="faceid-title">Face ID Verification</h2>
+      <p class="auth-sub" id="faceid-sub">Look at the camera to verify your identity</p>
+      <div class="error-msg" id="faceid-error"></div>
+      <div class="success-msg" id="faceid-success"></div>
+      <div class="faceid-wrap">
+        <div class="cam-container">
+          <video id="webcam" autoplay muted playsinline></video>
+          <div class="cam-overlay">
+            <div class="scan-line"></div>
+            <div class="face-ring"></div>
+          </div>
+        </div>
+        <div class="faceid-status" id="faceid-status">Starting camera...</div>
+        <div class="confidence-bar"><div class="confidence-fill" id="conf-fill" style="width:0"></div></div>
+        <div style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-bottom:16px" id="conf-label">Confidence: —</div>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <button class="btn btn-primary" style="width:auto;padding:10px 24px" id="faceid-btn" onclick="captureFace()">Verify Face</button>
+          <button class="btn btn-secondary" onclick="skipFaceId()">Skip for now</button>
+        </div>
+        <p style="font-size:11px;color:var(--text3);text-align:center;margin-top:16px">First time? We'll register your face automatically.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── DASHBOARD PAGE ──────────────────────────────────── -->
+<div id="page-dashboard" class="page">
+
+  <!-- Top Nav -->
+  <nav class="topnav">
+    <div class="nav-logo"><div class="dot"></div>SecureEye</div>
+    <div class="nav-tabs">
+      <button class="nav-tab active" onclick="switchTab('dashboard')">Dashboard</button>
+      <button class="nav-tab" onclick="switchTab('scanner')">Scanner</button>
+      <button class="nav-tab" onclick="switchTab('history')">History</button>
+    </div>
+    <div class="nav-right">
+      <button class="theme-btn" onclick="toggleTheme()" title="Toggle theme">🌙</button>
+      <div class="user-badge">
+        <div class="user-dot"></div>
+        <span id="nav-username">User</span>
+      </div>
+      <button class="btn btn-secondary" style="padding:6px 14px;font-size:13px" onclick="logout()">Sign out</button>
+    </div>
+  </nav>
+
+  <!-- Dashboard Tab -->
+  <div id="tab-dashboard" class="dash-body">
+    <div style="margin-bottom:24px">
+      <h1 style="font-size:22px;font-weight:600">Dashboard</h1>
+      <p style="color:var(--text2);font-size:13px;margin-top:4px">Your security audit overview</p>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card green">
+        <div class="stat-label">Total Scans</div>
+        <div class="stat-value" id="stat-scans">0</div>
+        <div class="stat-sub">All time</div>
+      </div>
+      <div class="stat-card red">
+        <div class="stat-label">Critical Targets</div>
+        <div class="stat-value" id="stat-critical">0</div>
+        <div class="stat-sub">Immediate action needed</div>
+      </div>
+      <div class="stat-card amber">
+        <div class="stat-label">Avg Risk Score</div>
+        <div class="stat-value" id="stat-avg">0</div>
+        <div class="stat-sub">Out of 100</div>
+      </div>
+      <div class="stat-card blue">
+        <div class="stat-label">Open Ports Found</div>
+        <div class="stat-value" id="stat-ports">0</div>
+        <div class="stat-sub">Across all scans</div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-card">
+        <div class="chart-title">Risk Score — Last 7 Scans</div>
+        <div class="chart-wrap"><canvas id="chart-history"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Risk Level Distribution</div>
+        <div class="chart-wrap"><canvas id="chart-levels"></canvas></div>
+      </div>
+    </div>
+
+    <div class="scan-panel">
+      <div class="panel-title"><div class="icon">🔍</div>Quick Scan</div>
+      <div class="scan-form">
+        <div class="scan-input-wrap">
+          <label class="form-label">Target IP / Hostname</label>
+          <input class="scan-input" id="q-target" placeholder="e.g. 192.168.1.1 or scanme.nmap.org" value="127.0.0.1">
+        </div>
+        <div class="scan-input-wrap">
+          <label class="form-label">Port Range</label>
+          <input class="scan-input" id="q-ports" placeholder="1-1024" value="1-1024" style="width:120px">
+        </div>
+        <div class="scan-input-wrap">
+          <label class="form-label">Scan Type</label>
+          <select class="scan-select" id="q-type">
+            <option value="basic">⚡ Basic (Fast)</option>
+            <option value="service">🔍 + Service Detection</option>
+            <option value="full">🧠 + OS Fingerprint</option>
+          </select>
+        </div>
+        <div class="scan-input-wrap">
+          <label class="form-label">&nbsp;</label>
+          <button class="scan-btn" id="scan-btn" onclick="startScan()">▶ Run Scan</button>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progress-wrap">
+        <div class="progress-label">
+          <span id="progress-msg">Initializing...</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      </div>
+
+      <!-- Risk Banner -->
+      <div class="risk-banner" id="risk-banner">
+        <div class="risk-row">
+          <div class="risk-score-big" id="risk-score-num">0</div>
+          <div class="risk-info">
+            <div class="risk-level-label" id="risk-level-lbl">—</div>
+            <div style="font-size:12px;color:var(--text2)" id="risk-target-lbl">—</div>
+            <div class="risk-bar-track"><div class="risk-bar-fill" id="risk-bar-fill" style="width:0"></div></div>
+            <div class="sev-counts" id="sev-counts"></div>
+          </div>
+          <button class="btn btn-secondary" id="export-btn" onclick="exportReport()" style="display:none">📄 Export PDF</button>
+        </div>
+      </div>
+
+      <!-- Results Table -->
+      <div class="results-section" id="results-section">
+        <div class="results-header">
+          <div class="results-title">Open Ports Discovered</div>
+          <span class="badge badge-info" id="port-count-badge">0 ports</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>Port</th><th>Protocol</th><th>Service</th>
+              <th>Version</th><th>Severity</th>
+            </tr></thead>
+            <tbody id="results-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Vulnerability Cards -->
+      <div class="vuln-section" id="vuln-section">
+        <div class="results-header" style="margin-top:20px">
+          <div class="results-title">Vulnerability Findings</div>
+          <span class="badge badge-critical" id="vuln-count-badge">0 findings</span>
+        </div>
+        <div class="vuln-grid" id="vuln-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scanner Tab (full page) -->
+  <div id="tab-scanner" class="dash-body" style="display:none">
+    <div style="margin-bottom:24px">
+      <h1 style="font-size:22px;font-weight:600">Network Scanner</h1>
+      <p style="color:var(--text2);font-size:13px;margin-top:4px">Scan any authorized target for open ports and vulnerabilities</p>
+    </div>
+    <div class="scan-panel" style="margin-bottom:0">
+      <div class="panel-title"><div class="icon">🔌</div>Configure Scan</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+        <div class="scan-input-wrap">
+          <label class="form-label">Target IP or Hostname</label>
+          <input class="scan-input" id="s-target" placeholder="192.168.1.1 or example.com" value="127.0.0.1">
+        </div>
+        <div class="scan-input-wrap">
+          <label class="form-label">Port Range</label>
+          <input class="scan-input" id="s-ports" placeholder="1-65535" value="1-1024">
+        </div>
+      </div>
+      <div style="display:flex;gap:16px;align-items:flex-end">
+        <div class="scan-input-wrap" style="flex:1">
+          <label class="form-label">Scan Type</label>
+          <select class="scan-select" id="s-type" style="width:100%">
+            <option value="basic">⚡ Basic TCP — fastest, finds open ports only</option>
+            <option value="service">🔍 Service Detection — slower, identifies software versions</option>
+            <option value="full">🧠 Full — OS fingerprint + all service info (needs root)</option>
+          </select>
+        </div>
+        <button class="scan-btn" id="scan-btn2" onclick="startScan('s-target','s-ports','s-type','scan-btn2')">▶  Run Scan</button>
+      </div>
+      <div style="background:rgba(248,81,73,.08);border:1px solid rgba(248,81,73,.2);border-radius:var(--radius-sm);padding:10px 14px;margin-top:16px;font-size:12px;color:var(--red)">
+        ⚠️ Only scan systems you own or have written authorization to test. Unauthorized scanning is illegal.
+      </div>
+    </div>
+  </div>
+
+  <!-- History Tab -->
+  <div id="tab-history" class="dash-body" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+      <div>
+        <h1 style="font-size:22px;font-weight:600">Audit History</h1>
+        <p style="color:var(--text2);font-size:13px;margin-top:4px">All your previous security scans</p>
+      </div>
+      <button class="btn btn-secondary" onclick="loadHistory()">⟳ Refresh</button>
+    </div>
+    <div class="scan-panel history-section">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Target</th><th>IP</th><th>Type</th>
+            <th>Open Ports</th><th>Risk Score</th><th>Level</th>
+            <th>Duration</th><th>Date</th><th>Report</th>
+          </tr></thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+      <div class="history-empty" id="history-empty" style="display:none">No scans yet. Run your first scan from the Dashboard.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── STATE ────────────────────────────────────────────────
+const API = 'http://localhost:8000';
+let token = localStorage.getItem('se_token') || '';
+let username = localStorage.getItem('se_user') || '';
+let currentScanId = null;
+let histChart = null, levelChart = null;
+let stream = null;
+
+// ── THEME ────────────────────────────────────────────────
+function toggleTheme() {
+  const t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelector('.theme-btn').textContent = t === 'dark' ? '🌙' : '☀️';
+  localStorage.setItem('se_theme', t);
+}
+(function(){
+  const t = localStorage.getItem('se_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelector('.theme-btn') && (document.querySelector('.theme-btn').textContent = t === 'dark' ? '🌙' : '☀️');
+})();
+
+// ── PAGE ROUTING ─────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function switchTab(tab) {
+  ['dashboard','scanner','history'].forEach(t => {
+    document.getElementById('tab-'+t).style.display = t === tab ? 'block' : 'none';
+  });
+  document.querySelectorAll('.nav-tab').forEach((el,i) => {
+    el.classList.toggle('active', ['dashboard','scanner','history'][i] === tab);
+  });
+  if (tab === 'history') loadHistory();
+  if (tab === 'dashboard') loadStats();
+}
+
+// ── STARTUP ──────────────────────────────────────────────
+window.onload = function() {
+  if (token) {
+    document.getElementById('nav-username').textContent = username;
+    showPage('page-dashboard');
+    loadStats();
+  } else {
+    showPage('page-login');
+  }
+};
+
+// ── AUTH ─────────────────────────────────────────────────
+async function doLogin() {
+  const user = document.getElementById('login-user').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  if (!user || !pass) return showError('login-error', 'Please fill in all fields');
+
+  try {
+    const res = await fetch(`${API}/api/login`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username:user, password:pass})
+    });
+    const data = await res.json();
+    if (!res.ok) return showError('login-error', data.detail || 'Login failed');
+
+    token = data.token; username = data.username;
+    localStorage.setItem('se_token', token);
+    localStorage.setItem('se_user', username);
+    document.getElementById('nav-username').textContent = username;
+
+    if (data.has_face) {
+      startFaceVerify();
+    } else {
+      showPage('page-faceid');
+      document.getElementById('faceid-title').textContent = 'Register Face ID';
+      document.getElementById('faceid-sub').textContent = 'Set up Face ID for secure login next time';
+      document.getElementById('faceid-btn').textContent = 'Register Face';
+      startCamera();
+    }
+  } catch(e) {
+    showError('login-error', 'Cannot connect to server. Is it running?');
+  }
+}
+
+async function doRegister() {
+  const user = document.getElementById('reg-user').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pass = document.getElementById('reg-pass').value;
+  if (!user || !email || !pass) return showError('reg-error', 'Please fill in all fields');
+
+  try {
+    const res = await fetch(`${API}/api/register`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username:user, password:pass, email:email})
+    });
+    const data = await res.json();
+    if (!res.ok) return showError('reg-error', data.detail || 'Registration failed');
+
+    token = data.token; username = data.username;
+    localStorage.setItem('se_token', token);
+    localStorage.setItem('se_user', username);
+    document.getElementById('nav-username').textContent = username;
+
+    showPage('page-faceid');
+    document.getElementById('faceid-title').textContent = 'Set Up Face ID';
+    document.getElementById('faceid-sub').textContent = 'Register your face for biometric login';
+    document.getElementById('faceid-btn').textContent = 'Register Face';
+    startCamera();
+  } catch(e) {
+    showError('reg-error', 'Cannot connect to server. Is it running?');
+  }
+}
+
+function logout() {
+  token = ''; username = '';
+  localStorage.removeItem('se_token');
+  localStorage.removeItem('se_user');
+  stopCamera();
+  showPage('page-login');
+}
+
+// ── FACE ID ──────────────────────────────────────────────
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:280,height:210}});
+    document.getElementById('webcam').srcObject = stream;
+    document.getElementById('faceid-status').textContent = 'Camera ready — click Verify/Register';
+  } catch(e) {
+    document.getElementById('faceid-status').textContent = 'Camera not available';
+    showError('faceid-error', 'Could not access webcam: ' + e.message);
+  }
+}
+
+function startFaceVerify() {
+  showPage('page-faceid');
+  document.getElementById('faceid-title').textContent = 'Face ID Verification';
+  document.getElementById('faceid-sub').textContent = 'Look at the camera to verify your identity';
+  document.getElementById('faceid-btn').textContent = 'Verify Face';
+  startCamera();
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+
+async function captureFace() {
+  const video = document.getElementById('webcam');
+  if (!video.srcObject) return showError('faceid-error', 'Camera not started');
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 280; canvas.height = 210;
+  canvas.getContext('2d').drawImage(video, 0, 0, 280, 210);
+  const b64 = canvas.toDataURL('image/jpeg', 0.9);
+
+  document.getElementById('faceid-status').textContent = 'Processing...';
+  document.getElementById('faceid-btn').disabled = true;
+
+  try {
+    const isRegister = document.getElementById('faceid-btn').textContent.includes('Register');
+
+    if (isRegister) {
+      const blob = await (await fetch(b64)).blob();
+      const fd = new FormData();
+      fd.append('file', blob, 'face.jpg');
+      const res = await fetch(`${API}/api/face/register?token=${token}`, {method:'POST',body:fd});
+      const data = await res.json();
+      if (data.success) {
+        showSuccess('faceid-success', 'Face registered! Entering dashboard...');
+        setTimeout(() => { stopCamera(); enterDashboard(); }, 1200);
+      } else {
+        showError('faceid-error', data.error || 'Registration failed');
+        document.getElementById('faceid-btn').disabled = false;
+      }
+    } else {
+      const res = await fetch(`${API}/api/face/verify`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({token, image_b64: b64})
+      });
+      const data = await res.json();
+      const conf = data.confidence || 0;
+      document.getElementById('conf-fill').style.width = conf + '%';
+      document.getElementById('conf-label').textContent = `Confidence: ${conf.toFixed(1)}%`;
+
+      if (data.success) {
+        document.getElementById('faceid-status').textContent = `✓ Identity verified (${conf.toFixed(1)}%)`;
+        showSuccess('faceid-success', 'Face verified! Entering dashboard...');
+        setTimeout(() => { stopCamera(); enterDashboard(); }, 1200);
+      } else {
+        document.getElementById('faceid-status').textContent = 'Face not recognized. Try again.';
+        showError('faceid-error', data.error || 'Face not recognized. Please try again.');
+        document.getElementById('faceid-btn').disabled = false;
+      }
+    }
+  } catch(e) {
+    showError('faceid-error', 'Server error: ' + e.message);
+    document.getElementById('faceid-btn').disabled = false;
+  }
+}
+
+function skipFaceId() {
+  stopCamera();
+  enterDashboard();
+}
+
+function enterDashboard() {
+  showPage('page-dashboard');
+  loadStats();
+}
+
+// ── SCANNING ─────────────────────────────────────────────
+async function startScan(tId='q-target', pId='q-ports', typeId='q-type', btnId='scan-btn') {
+  const target = document.getElementById(tId).value.trim();
+  const ports  = document.getElementById(pId).value.trim();
+  const type   = document.getElementById(typeId).value;
+
+  if (!target) return showToast('Please enter a target', 'error');
+  if (!confirm(`Confirm you are authorized to scan: ${target}`)) return;
+
+  const btn = document.getElementById(btnId);
+  btn.disabled = true; btn.textContent = '⏳ Scanning...';
+
+  // Show progress
+  const pw = document.getElementById('progress-wrap');
+  if (pw) { pw.style.display = 'block'; setProgress(10, 'Resolving host...'); }
+
+  // Hide old results
+  ['results-section','vuln-section','risk-banner'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+
+  // Fake progress animation while waiting
+  let pct = 10;
+  const progressInterval = setInterval(() => {
+    pct = Math.min(pct + 5, 85);
+    setProgress(pct, pct < 40 ? 'Scanning ports...' : pct < 70 ? 'Analysing services...' : 'Running vulnerability checks...');
+  }, 600);
+
+  try {
+    const res = await fetch(`${API}/api/scan/start`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({token, target, port_range: ports, scan_type: type})
+    });
+    const data = await res.json();
+    clearInterval(progressInterval);
+
+    if (!res.ok || !data.success) {
+      setProgress(0, '');
+      if (pw) pw.style.display = 'none';
+      showToast(data.error || data.detail || 'Scan failed', 'error');
+      btn.disabled = false; btn.textContent = '▶ Run Scan';
+      return;
+    }
+
+    setProgress(100, `Done — ${data.open_ports.length} open ports found`);
+    currentScanId = data.scan_id;
+    renderResults(data);
+    loadStats();
+    showToast(`Scan complete! ${data.open_ports.length} open ports, risk score ${data.risk_score}/100`, 'success');
+  } catch(e) {
+    clearInterval(progressInterval);
+    showToast('Cannot reach server — make sure backend is running', 'error');
+  }
+
+  btn.disabled = false; btn.textContent = '▶ Run Scan';
+}
+
+function setProgress(pct, msg) {
+  const fill = document.getElementById('progress-fill');
+  const msgEl = document.getElementById('progress-msg');
+  const pctEl = document.getElementById('progress-pct');
+  if (fill) fill.style.width = pct + '%';
+  if (msgEl) msgEl.textContent = msg;
+  if (pctEl) pctEl.textContent = pct + '%';
+}
+
+function renderResults(data) {
+  // Risk banner
+  const rb = document.getElementById('risk-banner');
+  if (rb) {
+    rb.style.display = 'block';
+    const colors = {CRITICAL:'#f85149',HIGH:'#ff7b72',MEDIUM:'#d29922',LOW:'#58a6ff',CLEAN:'#3fb950'};
+    const col = colors[data.risk_level] || '#8b949e';
+    document.getElementById('risk-score-num').textContent = data.risk_score;
+    document.getElementById('risk-score-num').style.color = col;
+    document.getElementById('risk-level-lbl').textContent = data.risk_level;
+    document.getElementById('risk-level-lbl').style.color = col;
+    document.getElementById('risk-target-lbl').textContent = `${data.target} (${data.ip}) — ${data.duration}s`;
+    document.getElementById('risk-bar-fill').style.width = data.risk_score + '%';
+    document.getElementById('risk-bar-fill').style.background = col;
+
+    // Severity counts
+    const sev = {CRITICAL:0,HIGH:0,MEDIUM:0,LOW:0,INFO:0};
+    (data.vulns||[]).forEach(v => sev[v.severity] = (sev[v.severity]||0)+1);
+    const sevColors = {CRITICAL:'#f85149',HIGH:'#ff7b72',MEDIUM:'#d29922',LOW:'#58a6ff',INFO:'#8b949e'};
+    document.getElementById('sev-counts').innerHTML = Object.entries(sev)
+      .filter(([,n])=>n>0)
+      .map(([s,n])=>`<span class="sev-count" style="color:${sevColors[s]}">${n} ${s}</span>`).join('');
+
+    const eb = document.getElementById('export-btn');
+    if (eb) eb.style.display = 'inline-flex';
+  }
+
+  // Port table
+  const tbody = document.getElementById('results-tbody');
+  const rs = document.getElementById('results-section');
+  if (tbody && rs) {
+    rs.style.display = 'block';
+    const badge = document.getElementById('port-count-badge');
+    if (badge) badge.textContent = `${data.open_ports.length} ports`;
+    tbody.innerHTML = data.open_ports.length === 0
+      ? '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">No open ports found</td></tr>'
+      : data.open_ports.map(r => `
+        <tr>
+          <td>${r.port}</td>
+          <td>${r.protocol}</td>
+          <td>${r.service||'—'}</td>
+          <td>${r.version||'—'}</td>
+          <td><span class="badge badge-${(r.severity||'info').toLowerCase()}">${r.severity||'INFO'}</span></td>
+        </tr>`).join('');
+  }
+
+  // Vuln cards
+  const vgrid = document.getElementById('vuln-grid');
+  const vs = document.getElementById('vuln-section');
+  if (vgrid && vs) {
+    const vulns = data.vulns || [];
+    vs.style.display = 'block';
+    const vbadge = document.getElementById('vuln-count-badge');
+    if (vbadge) vbadge.textContent = `${vulns.length} findings`;
+    vgrid.innerHTML = vulns.length === 0
+      ? '<div class="vuln-card" style="border-left-color:var(--green)"><div style="color:var(--green);font-weight:600">✅ No known vulnerabilities detected</div></div>'
+      : vulns.map(v => `
+        <div class="vuln-card ${v.severity}">
+          <div class="vuln-header">
+            <span class="badge badge-${v.severity.toLowerCase()}">${v.severity}</span>
+            <span class="vuln-title">Port ${v.port} — ${v.service}</span>
+          </div>
+          <div class="vuln-desc">${v.description}</div>
+          <div class="vuln-fix">✅ Fix: ${v.remediation}</div>
+        </div>`).join('');
+  }
+}
+
+// ── REPORT ───────────────────────────────────────────────
+async function exportReport() {
+  if (!currentScanId) return showToast('No scan to export', 'error');
+  try {
+    const res = await fetch(`${API}/api/report/generate`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({token, scan_id: currentScanId, notes: ''})
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('Report generated! Downloading...', 'success');
+      window.open(`${API}/api/report/download/${data.filename}?token=${token}`, '_blank');
+    } else {
+      showToast('Report generation failed', 'error');
+    }
+  } catch(e) {
+    showToast('Error generating report', 'error');
+  }
+}
+
+// ── HISTORY ──────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const res  = await fetch(`${API}/api/scan/history?token=${token}`);
+    const data = await res.json();
+    const tbody = document.getElementById('history-tbody');
+    const empty = document.getElementById('history-empty');
+    if (!tbody) return;
+
+    const rows = data.history || [];
+    if (rows.length === 0) {
+      tbody.innerHTML = '';
+      if (empty) empty.style.display = 'block';
+      return;
+    }
+    if (empty) empty.style.display = 'none';
+
+    const levelColors = {CRITICAL:'badge-critical',HIGH:'badge-high',MEDIUM:'badge-medium',LOW:'badge-low',CLEAN:'badge-clean'};
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.target}</td>
+        <td>${r.ip||'—'}</td>
+        <td>${r.scan_type}</td>
+        <td>${r.open_ports}</td>
+        <td><span style="font-family:var(--mono)">${r.risk_score}/100</span></td>
+        <td><span class="badge ${levelColors[r.risk_level]||'badge-info'}">${r.risk_level}</span></td>
+        <td>${r.duration?.toFixed(1)}s</td>
+        <td style="color:var(--text3)">${r.created_at?.slice(0,16).replace('T',' ')}</td>
+        <td><button class="report-btn" onclick="exportHistoryReport(${r.id})">📄 PDF</button></td>
+      </tr>`).join('');
+  } catch(e) { console.error(e); }
+}
+
+async function exportHistoryReport(scanId) {
+  try {
+    const res = await fetch(`${API}/api/report/generate`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({token, scan_id: scanId, notes: ''})
+    });
+    const data = await res.json();
+    if (data.success) {
+      window.open(`${API}/api/report/download/${data.filename}?token=${token}`, '_blank');
+      showToast('Downloading report...', 'success');
+    }
+  } catch(e) { showToast('Error', 'error'); }
+}
+
+// ── DASHBOARD STATS ──────────────────────────────────────
+async function loadStats() {
+  try {
+    const res  = await fetch(`${API}/api/dashboard/stats?token=${token}`);
+    const data = await res.json();
+
+    document.getElementById('stat-scans').textContent    = data.total_scans || 0;
+    document.getElementById('stat-critical').textContent = data.critical_count || 0;
+    document.getElementById('stat-avg').textContent      = data.avg_risk_score || 0;
+    document.getElementById('stat-ports').textContent    = data.total_open_ports || 0;
+
+    buildCharts(data);
+  } catch(e) { console.error(e); }
+}
+
+function buildCharts(data) {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+  const textColor = isDark ? '#8b949e' : '#57606a';
+
+  // History line chart
+  const hctx = document.getElementById('chart-history')?.getContext('2d');
+  if (hctx) {
+    if (histChart) histChart.destroy();
+    const scores = (data.recent_scores || []).reverse();
+    histChart = new Chart(hctx, {
+      type: 'line',
+      data: {
+        labels: scores.map(s => s.date),
+        datasets: [{
+          label: 'Risk Score',
+          data: scores.map(s => s.score),
+          borderColor: '#3fb950',
+          backgroundColor: 'rgba(63,185,80,0.1)',
+          borderWidth: 2,
+          pointBackgroundColor: '#3fb950',
+          pointRadius: 4,
+          fill: true,
+          tension: 0.4,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { min:0, max:100, grid:{color:gridColor}, ticks:{color:textColor} },
+          x: { grid:{color:gridColor}, ticks:{color:textColor} }
+        }
+      }
+    });
+  }
+
+  // Doughnut chart
+  const lctx = document.getElementById('chart-levels')?.getContext('2d');
+  if (lctx) {
+    if (levelChart) levelChart.destroy();
+    const lc = data.level_counts || {};
+    const labels = Object.keys(lc);
+    const vals   = Object.values(lc);
+    const colors = {CRITICAL:'#f85149',HIGH:'#ff7b72',MEDIUM:'#d29922',LOW:'#58a6ff',CLEAN:'#3fb950',INFO:'#8b949e'};
+    levelChart = new Chart(lctx, {
+      type: 'doughnut',
+      data: {
+        labels,
+        datasets: [{
+          data: vals,
+          backgroundColor: labels.map(l => colors[l] || '#8b949e'),
+          borderWidth: 0,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position:'right', labels:{color:textColor,font:{size:11},boxWidth:12} }
+        },
+        cutout: '65%',
+      }
+    });
+  }
+}
+
+// ── HELPERS ──────────────────────────────────────────────
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg; el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 4000);
+}
+function showSuccess(id, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg; el.style.display = 'block';
+}
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Enter key support
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if (document.getElementById('page-login').classList.contains('active')) doLogin();
+    if (document.getElementById('page-register').classList.contains('active')) doRegister();
+  }
+});
+</script>
+</body>
+</html>
